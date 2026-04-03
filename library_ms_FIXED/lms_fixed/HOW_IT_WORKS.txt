@@ -1,0 +1,176 @@
+# =========================================================
+#  HOW THIS PROJECT WORKS — Simple Explanation
+#  Library Management System
+# =========================================================
+
+## THE BIG PICTURE
+===================
+
+  [Browser / Frontend]  ←→  [Flask Backend]  ←→  [MySQL Database]
+   (your HTML pages)         (Python server)       (stores all data)
+
+  Port: 5500                 Port: 5000
+
+
+## WHY "FAILED TO FETCH" HAPPENS
+==================================
+
+"Failed to fetch" means the FRONTEND cannot talk to the BACKEND.
+This happens when:
+
+  ✘ The Flask backend is NOT running
+  ✘ Wrong port number in app.js
+  ✘ MySQL is not running
+  ✘ Wrong DB password in config.py
+
+
+## STEP-BY-STEP: HOW TO RUN THE PROJECT
+=========================================
+
+You need TWO things running at the same time:
+
+┌─────────────────────────────────────────────────────┐
+│  THING 1: Flask Backend (Python server)             │
+│  THING 2: Live Server (serves HTML files)           │
+└─────────────────────────────────────────────────────┘
+
+--- STEP 1: Start MySQL ---
+  Make sure MySQL is running on your PC.
+  (Check in Services or XAMPP/WAMP control panel)
+
+--- STEP 2: Set your MySQL password ---
+  Open:  backend/config.py
+  Change:  DB_PASSWORD = "your_password"
+  To whatever your MySQL root password is.
+  (If no password, leave it empty: DB_PASSWORD = "")
+
+--- STEP 3: Start the Backend ---
+  Double-click: START_BACKEND.bat
+  OR open CMD and type:
+    cd backend
+    pip install -r requirements.txt
+    python app.py
+
+  You should see:
+    * Running on http://127.0.0.1:5000
+
+  *** KEEP THIS CMD WINDOW OPEN ***
+
+--- STEP 4: Open the Frontend ---
+  In VS Code → right-click index.html → Open with Live Server
+  OR in browser go to:
+    http://127.0.0.1:5500/lms_full/frontend/index.html
+
+--- STEP 5: Login ---
+  Username: admin
+  Password: Admin@123
+
+
+## HOW THE PROJECT WORKS INSIDE
+==================================
+
+### When you LOGIN:
+  1. You type username + password in the browser
+  2. Browser sends it to Flask at POST /api/auth/login
+  3. Flask checks MySQL → users table
+  4. If correct, Flask sends back a JWT Token
+  5. Browser saves the token in localStorage
+  6. Every future request includes this token
+  7. Token proves you are logged in
+
+### When you ADD A BOOK:
+  1. You fill the form in books.html
+  2. Click "Add Book"
+  3. Browser sends the data to Flask at POST /api/books/
+  4. Flask checks: is your token valid? Is it admin?
+  5. Flask saves the book to MySQL → books table
+  6. Flask replies: "Book added successfully"
+  7. Browser refreshes the book list
+
+### When you ISSUE A BOOK:
+  1. You enter Member ID + Book ID
+  2. Browser sends to Flask POST /api/transactions/issue
+  3. Flask checks:
+     - Is the member active?
+     - Does the member have < 5 books?
+     - Is the book available (copies > 0)?
+  4. Flask creates a record in MySQL → transactions table
+  5. Flask reduces available_copies by 1 in books table
+  6. Flask sends back the due date
+
+### When you RETURN A BOOK:
+  1. You enter the Transaction ID
+  2. Flask calculates: return date - due date = days overdue
+  3. Fine = overdue days × ₹2 per day
+  4. Flask updates the transaction as "returned"
+  5. Flask increases available_copies by 1
+
+### When you VIEW DASHBOARD:
+  1. Browser calls GET /api/reports/dashboard
+  2. Flask runs SQL queries to count books, members, issues
+  3. Returns all numbers as JSON
+  4. Browser displays the numbers in the stat cards
+
+
+## FILE STRUCTURE EXPLAINED
+==============================
+
+backend/
+  app.py          ← Starts the Flask server, registers all routes
+  config.py       ← YOUR MYSQL PASSWORD GOES HERE
+  database.py     ← Creates tables automatically on first run
+  routes/
+    auth_routes.py       ← Handles login, logout, password change
+    book_routes.py       ← Add/edit/delete/search books
+    member_routes.py     ← Register/manage members
+    transaction_routes.py ← Issue/return books, calculate fines
+    report_routes.py     ← Dashboard numbers, reports
+  utils/
+    auth.py       ← Checks JWT tokens, protects routes
+
+frontend/
+  index.html      ← Login page (first page you see)
+  dashboard.html  ← Admin home page with all statistics
+  books.html      ← Manage the book catalogue
+  members.html    ← Manage library members
+  transactions.html ← Issue and return books
+  reports.html    ← View reports and analytics
+  member.html     ← Page for members (not admins)
+  profile.html    ← Change your password
+  css/style.css   ← All the styling (dark navy theme)
+  js/app.js       ← Sends requests to Flask, shows tables/toasts
+  js/sidebar.js   ← The left navigation menu
+
+
+## DATABASE TABLES
+===================
+
+users          → stores admin and member accounts
+books          → stores book details (ISBN, title, copies)
+transactions   → stores every issue and return
+activity_log   → records every action (who did what, when)
+
+
+## COMMON ERRORS & FIXES
+==========================
+
+ERROR: "Failed to fetch"
+FIX:   Start the Flask backend first! Run START_BACKEND.bat
+
+ERROR: "Invalid credentials"
+FIX:   Use admin / Admin@123 (capital A)
+
+ERROR: "Access denied for user 'root'@'localhost'"
+FIX:   Open backend/config.py and fix DB_PASSWORD
+
+ERROR: "No module named flask"
+FIX:   Run: pip install -r requirements.txt
+
+ERROR: "Can't connect to MySQL server"
+FIX:   Start MySQL (via XAMPP, WAMP, or Windows Services)
+
+ERROR: "Book with this ISBN already exists"
+FIX:   Use a different ISBN — each must be unique
+
+ERROR: "Cannot delete: book has active issues"
+FIX:   Return the book first, then delete it

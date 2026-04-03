@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My Library — Library MS</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar" id="sidebar-root"></aside>
+  <div class="main-content">
+    <div class="topbar">
+      <div>
+        <div class="page-title" id="welcome-title">My Library</div>
+        <div class="page-subtitle">Search books, track your borrows, and manage your account</div>
+      </div>
+    </div>
+
+    <div class="page-body">
+
+      <!-- Stats row -->
+      <div class="stats-grid" style="grid-template-columns:repeat(3,1fr);margin-bottom:24px">
+        <div class="stat-card">
+          <div class="stat-icon">📖</div>
+          <div class="stat-label">Books Issued</div>
+          <div class="stat-value" id="stat-issued">—</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon">⚠️</div>
+          <div class="stat-label">Overdue</div>
+          <div class="stat-value danger" id="stat-overdue">—</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon">💰</div>
+          <div class="stat-label">Pending Fine</div>
+          <div class="stat-value danger" id="stat-fine">—</div>
+        </div>
+      </div>
+
+      <!-- Search -->
+      <div class="card mb-3">
+        <div class="card-title">🔍 Search Books</div>
+        <div class="search-bar" style="margin:0">
+          <select id="search-field" class="form-control" style="width:120px;flex:none">
+            <option value="title">Title</option>
+            <option value="author">Author</option>
+            <option value="isbn">ISBN</option>
+            <option value="genre">Genre</option>
+          </select>
+          <input type="text" id="search-q" class="form-control" placeholder="Search the catalogue…">
+          <label style="display:flex;align-items:center;gap:6px;font-size:0.82rem;color:var(--text-muted);white-space:nowrap">
+            <input type="checkbox" id="avail-only"> Available only
+          </label>
+          <button class="btn btn-primary" onclick="searchBooks()">Search</button>
+        </div>
+        <div id="search-results" style="margin-top:16px"></div>
+      </div>
+
+      <!-- Currently issued -->
+      <div class="card">
+        <div class="card-title">📚 Currently Issued to Me</div>
+        <div id="my-books"><div class="spinner"></div></div>
+      </div>
+
+      <!-- Borrow history -->
+      <div class="card" style="margin-top:20px">
+        <div class="card-title">📜 My Borrow History</div>
+        <div id="my-history"><div class="spinner"></div></div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script src="js/app.js"></script>
+<script src="js/sidebar.js"></script>
+<script>
+requireLogin();
+renderSidebar("member");
+
+const user = getUser();
+document.getElementById("welcome-title").textContent = `Welcome, ${user.name?.split(" ")[0] || "Member"}!`;
+
+async function loadMyData() {
+  try {
+    const all = await api("/transactions/my");
+
+    const active  = all.filter(r => r.status === "issued");
+    const overdue = active.filter(r => new Date(r.due_date) < new Date());
+    const pending = all.reduce((s, r) => s + (r.fine_paid ? 0 : parseFloat(r.fine_amount || 0)), 0);
+
+    document.getElementById("stat-issued").textContent  = active.length;
+    document.getElementById("stat-overdue").textContent = overdue.length;
+    document.getElementById("stat-fine").textContent    = fmtMoney(pending);
+
+    // Active issues table
+    buildTable("my-books",
+      [
+        { label: "TX ID",   key: "id" },
+        { label: "Book",    render: r => `<span class="td-title">${r.book_title}</span>` },
+        { label: "Author",  key: "author" },
+        { label: "Issued",  render: r => fmtDate(r.issue_date) },
+        { label: "Due",     render: r => {
+          const late = new Date(r.due_date) < new Date();
+          return `<span style="color:${late?'var(--red)':'var(--text-secondary)'}">${fmtDate(r.due_date)}${late?' ⚠':''}
+          </span>`;
+        }},
+        { label: "Status",  render: r => badgeStatus(r.status) },
+      ],
+      active
+    );
+
+    // History
+    buildTable("my-history",
+      [
+        { label: "TX ID",    key: "id" },
+        { label: "Book",     render: r => `<span class="td-title">${r.book_title}</span>` },
+        { label: "Issued",   render: r => fmtDate(r.issue_date) },
+        { label: "Returned", render: r => fmtDate(r.return_date) },
+        { label: "Fine (₹)", render: r => r.fine_amount > 0 ? fmtMoney(r.fine_amount) : "—" },
+        { label: "Fine Paid",render: r => r.fine_amount > 0 ? badgeYesNo(r.fine_paid) : "—" },
+        { label: "Status",   render: r => badgeStatus(r.status) },
+      ],
+      all
+    );
+
+  } catch(e) { toast(e.message, "error"); }
+}
+
+async function searchBooks() {
+  const q     = document.getElementById("search-q").value;
+  const field = document.getElementById("search-field").value;
+  const avail = document.getElementById("avail-only").checked;
+
+  let path = `/books/?field=${field}&available=${avail}`;
+  if (q) path += `&q=${encodeURIComponent(q)}`;
+
+  document.getElementById("search-results").innerHTML = `<div class="spinner"></div>`;
+  try {
+    const rows = await api(path);
+    buildTable("search-results",
+      [
+        { label: "ISBN",       key: "isbn" },
+        { label: "Title",      render: r => `<span class="td-title">${r.title}</span>` },
+        { label: "Author",     key: "author" },
+        { label: "Genre",      render: r => r.genre || "—" },
+        { label: "Shelf",      render: r => r.shelf_location || "—" },
+        { label: "Available",  render: r => r.available_copies > 0
+          ? `<span class="badge badge-active">${r.available_copies} avail.</span>`
+          : `<span class="badge badge-inactive">Out of stock</span>` },
+      ],
+      rows
+    );
+  } catch(e) { toast(e.message, "error"); }
+}
+
+document.getElementById("search-q").addEventListener("keyup", e => { if (e.key === "Enter") searchBooks(); });
+loadMyData();
+</script>
+</body>
+</html>

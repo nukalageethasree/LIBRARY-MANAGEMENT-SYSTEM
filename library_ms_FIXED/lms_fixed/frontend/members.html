@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Members — Library MS</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar" id="sidebar-root"></aside>
+  <div class="main-content">
+    <div class="topbar">
+      <div>
+        <div class="page-title">Member Management</div>
+        <div class="page-subtitle">Register and manage library members</div>
+      </div>
+    </div>
+
+    <div class="page-body">
+      <div class="toolbar">
+        <div class="search-bar" style="flex:1;margin:0">
+          <input type="text" id="search-input" class="form-control" placeholder="Search by name or username…">
+          <button class="btn btn-secondary" onclick="filterMembers()">🔍 Search</button>
+        </div>
+        <button class="btn btn-primary" onclick="openAddModal()">＋ Register Member</button>
+      </div>
+
+      <div class="card" style="padding:0">
+        <div id="members-table"><div class="spinner"></div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Add / Edit Modal -->
+<div class="modal-overlay" id="modal-member">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 class="modal-title" id="member-modal-title">Register Member</h3>
+      <button class="modal-close" onclick="closeModal('modal-member')">✕</button>
+    </div>
+    <form id="member-form">
+      <input type="hidden" id="m-id">
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Full Name *</label>
+          <input type="text" id="m-name" class="form-control" required placeholder="Full name">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Username *</label>
+          <input type="text" id="m-username" class="form-control" required placeholder="Login username">
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Email</label>
+          <input type="email" id="m-email" class="form-control" placeholder="email@example.com">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Phone</label>
+          <input type="text" id="m-phone" class="form-control" placeholder="+91 …">
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Member Type</label>
+          <select id="m-type" class="form-control">
+            <option value="student">Student</option>
+            <option value="staff">Staff</option>
+            <option value="faculty">Faculty</option>
+            <option value="guest">Guest</option>
+          </select>
+        </div>
+        <div class="form-group" id="active-field" style="display:none">
+          <label class="form-label">Active</label>
+          <select id="m-active" class="form-control">
+            <option value="true">Yes</option>
+            <option value="false">No</option>
+          </select>
+        </div>
+      </div>
+      <div id="password-fields">
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Password *</label>
+            <input type="password" id="m-pw" class="form-control" placeholder="Min 6 characters">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Confirm Password *</label>
+            <input type="password" id="m-pw2" class="form-control" placeholder="Re-enter password">
+          </div>
+        </div>
+      </div>
+      <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:8px">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('modal-member')">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="member-submit-btn">Register</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Reset Password Modal -->
+<div class="modal-overlay" id="modal-reset-pw">
+  <div class="modal" style="max-width:380px">
+    <div class="modal-header">
+      <h3 class="modal-title">Reset Password</h3>
+      <button class="modal-close" onclick="closeModal('modal-reset-pw')">✕</button>
+    </div>
+    <input type="hidden" id="reset-mid">
+    <div class="form-group">
+      <label class="form-label">New Password</label>
+      <input type="password" id="reset-pw" class="form-control" placeholder="Min 6 characters">
+    </div>
+    <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:8px">
+      <button class="btn btn-secondary" onclick="closeModal('modal-reset-pw')">Cancel</button>
+      <button class="btn btn-primary" onclick="submitResetPw()">Reset Password</button>
+    </div>
+  </div>
+</div>
+
+<script src="js/app.js"></script>
+<script src="js/sidebar.js"></script>
+<script>
+requireAdmin();
+renderSidebar("members");
+
+let allMembers = [];
+
+async function loadMembers() {
+  document.getElementById("members-table").innerHTML = `<div class="spinner"></div>`;
+  try {
+    allMembers = await api("/members/");
+    renderTable(allMembers);
+  } catch(e) { toast(e.message, "error"); }
+}
+
+function renderTable(rows) {
+  buildTable("members-table",
+    [
+      { label: "ID",          key: "id" },
+      { label: "Name",        render: r => `<span class="td-title">${r.full_name}</span>` },
+      { label: "Username",    key: "username" },
+      { label: "Type",        render: r => `<span class="badge badge-member">${r.member_type || '—'}</span>` },
+      { label: "Email",       render: r => r.email || "—" },
+      { label: "Phone",       render: r => r.phone || "—" },
+      { label: "Status",      render: r => badgeYesNo(r.is_active, "Active", "Inactive") },
+      { label: "Last Login",  render: r => fmtDate(r.last_login) },
+    ],
+    rows,
+    r => `
+      <button class="btn btn-secondary btn-sm" onclick="openEditModal(${r.id})">✏️</button>
+      <button class="btn btn-secondary btn-sm" onclick="openResetPw(${r.id})">🔑</button>
+      <button class="btn btn-danger btn-sm" onclick="deactivateMember(${r.id},'${r.full_name.replace(/'/g,"\\'")}')">🗑</button>
+    `
+  );
+}
+
+function filterMembers() {
+  const q = document.getElementById("search-input").value.toLowerCase();
+  if (!q) { renderTable(allMembers); return; }
+  renderTable(allMembers.filter(m =>
+    m.full_name.toLowerCase().includes(q) || m.username.toLowerCase().includes(q)
+  ));
+}
+
+// ── Add modal ────────────────────────────────────────────────
+
+function openAddModal() {
+  document.getElementById("member-form").reset();
+  document.getElementById("m-id").value = "";
+  document.getElementById("member-modal-title").textContent = "Register New Member";
+  document.getElementById("member-submit-btn").textContent = "Register";
+  document.getElementById("m-username").readOnly = false;
+  document.getElementById("active-field").style.display = "none";
+  document.getElementById("password-fields").style.display = "";
+  document.getElementById("m-pw").required = true;
+  document.getElementById("m-pw2").required = true;
+  openModal("modal-member");
+}
+
+async function openEditModal(id) {
+  try {
+    const m = await api(`/members/${id}`);
+    document.getElementById("m-id").value       = m.id;
+    document.getElementById("m-name").value     = m.full_name;
+    document.getElementById("m-username").value = m.username;
+    document.getElementById("m-email").value    = m.email || "";
+    document.getElementById("m-phone").value    = m.phone || "";
+    document.getElementById("m-type").value     = m.member_type || "student";
+    document.getElementById("m-active").value   = m.is_active ? "true" : "false";
+    document.getElementById("m-username").readOnly = true;
+    document.getElementById("active-field").style.display = "";
+    document.getElementById("password-fields").style.display = "none";
+    document.getElementById("m-pw").required = false;
+    document.getElementById("m-pw2").required = false;
+    document.getElementById("member-modal-title").textContent = "Edit Member";
+    document.getElementById("member-submit-btn").textContent = "Save Changes";
+    openModal("modal-member");
+  } catch(e) { toast(e.message, "error"); }
+}
+
+document.getElementById("member-form").addEventListener("submit", async e => {
+  e.preventDefault();
+  const id = document.getElementById("m-id").value;
+  const pw  = document.getElementById("m-pw").value;
+  const pw2 = document.getElementById("m-pw2").value;
+
+  if (!id && pw !== pw2) { toast("Passwords do not match", "error"); return; }
+
+  const body = {
+    full_name:   document.getElementById("m-name").value,
+    username:    document.getElementById("m-username").value,
+    email:       document.getElementById("m-email").value,
+    phone:       document.getElementById("m-phone").value,
+    member_type: document.getElementById("m-type").value,
+    is_active:   document.getElementById("m-active").value === "true",
+  };
+  if (!id) body.password = pw;
+
+  try {
+    if (id) {
+      await api(`/members/${id}`, { method: "PUT", body });
+      toast("Member updated", "success");
+    } else {
+      await api("/members/", { method: "POST", body });
+      toast("Member registered", "success");
+    }
+    closeModal("modal-member");
+    loadMembers();
+  } catch(e) { toast(e.message, "error"); }
+});
+
+async function deactivateMember(id, name) {
+  if (!confirm(`Deactivate member "${name}"?`)) return;
+  try {
+    await api(`/members/${id}`, { method: "DELETE" });
+    toast("Member deactivated", "success");
+    loadMembers();
+  } catch(e) { toast(e.message, "error"); }
+}
+
+function openResetPw(id) {
+  document.getElementById("reset-mid").value = id;
+  document.getElementById("reset-pw").value  = "";
+  openModal("modal-reset-pw");
+}
+
+async function submitResetPw() {
+  const id = document.getElementById("reset-mid").value;
+  const pw = document.getElementById("reset-pw").value;
+  if (pw.length < 6) { toast("Password must be at least 6 characters", "error"); return; }
+  try {
+    await api(`/members/${id}/reset-password`, { method: "PUT", body: { new_password: pw } });
+    toast("Password reset successfully", "success");
+    closeModal("modal-reset-pw");
+  } catch(e) { toast(e.message, "error"); }
+}
+
+document.getElementById("search-input").addEventListener("keyup", filterMembers);
+loadMembers();
+</script>
+</body>
+</html>

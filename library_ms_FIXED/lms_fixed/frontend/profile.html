@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Profile — Library MS</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar" id="sidebar-root"></aside>
+  <div class="main-content">
+    <div class="topbar">
+      <div>
+        <div class="page-title">My Profile</div>
+        <div class="page-subtitle">View your account details and change password</div>
+      </div>
+    </div>
+
+    <div class="page-body" style="max-width:620px">
+
+      <!-- Profile card -->
+      <div class="card mb-3">
+        <div class="card-title">👤 Account Details</div>
+        <div id="profile-info"><div class="spinner"></div></div>
+      </div>
+
+      <!-- Change password -->
+      <div class="card">
+        <div class="card-title">🔑 Change Password</div>
+        <form id="pw-form">
+          <div class="form-group">
+            <label class="form-label">Current Password</label>
+            <input type="password" id="old-pw" class="form-control" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label">New Password</label>
+            <input type="password" id="new-pw" class="form-control" required minlength="6" placeholder="Min 6 characters">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Confirm New Password</label>
+            <input type="password" id="conf-pw" class="form-control" required placeholder="Re-enter new password">
+          </div>
+          <button type="submit" class="btn btn-primary">Update Password</button>
+        </form>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script src="js/app.js"></script>
+<script src="js/sidebar.js"></script>
+<script>
+requireLogin();
+renderSidebar("profile");
+
+async function loadProfile() {
+  try {
+    const u = await api("/auth/me");
+    document.getElementById("profile-info").innerHTML = `
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+        ${field("Full Name",   u.full_name)}
+        ${field("Username",    u.username)}
+        ${field("Role",        `<span class="badge ${u.role==='admin'?'badge-admin':'badge-member'}">${u.role}</span>`)}
+        ${field("Member Type", u.member_type || "—")}
+        ${field("Email",       u.email || "—")}
+        ${field("Phone",       u.phone || "—")}
+        ${field("Last Login",  fmtDate(u.last_login))}
+      </div>`;
+  } catch(e) { toast(e.message, "error"); }
+}
+
+function field(label, value) {
+  return `<div>
+    <div class="form-label">${label}</div>
+    <div style="color:var(--text-primary);padding:10px 0;border-bottom:1px solid var(--border)">${value}</div>
+  </div>`;
+}
+
+document.getElementById("pw-form").addEventListener("submit", async e => {
+  e.preventDefault();
+  const np = document.getElementById("new-pw").value;
+  const cp = document.getElementById("conf-pw").value;
+  if (np !== cp) { toast("Passwords do not match", "error"); return; }
+
+  try {
+    await api("/auth/change-password", {
+      method: "PUT",
+      body: { old_password: document.getElementById("old-pw").value, new_password: np }
+    });
+    toast("Password updated successfully", "success");
+    document.getElementById("pw-form").reset();
+  } catch(e) { toast(e.message, "error"); }
+});
+
+loadProfile();
+</script>
+</body>
+</html>

@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Books — Library MS</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar" id="sidebar-root"></aside>
+  <div class="main-content">
+    <div class="topbar">
+      <div>
+        <div class="page-title">Book Management</div>
+        <div class="page-subtitle">Add, edit, search, and manage the book catalogue</div>
+      </div>
+    </div>
+
+    <div class="page-body">
+      <div class="toolbar">
+        <div class="search-bar" style="flex:1;margin:0">
+          <select id="search-field" class="form-control" style="width:130px;flex:none">
+            <option value="title">Title</option>
+            <option value="author">Author</option>
+            <option value="isbn">ISBN</option>
+            <option value="genre">Genre</option>
+          </select>
+          <input type="text" id="search-input" class="form-control" placeholder="Search books…">
+          <button class="btn btn-secondary" onclick="loadBooks()">🔍 Search</button>
+          <label style="display:flex;align-items:center;gap:6px;font-size:0.82rem;color:var(--text-muted);white-space:nowrap">
+            <input type="checkbox" id="avail-only"> Available only
+          </label>
+        </div>
+        <button class="btn btn-primary admin-only" onclick="openAddModal()">＋ Add Book</button>
+      </div>
+
+      <div class="card" style="padding:0">
+        <div id="books-table"><div class="spinner"></div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Add / Edit Modal -->
+<div class="modal-overlay" id="modal-book">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 class="modal-title" id="book-modal-title">Add New Book</h3>
+      <button class="modal-close" onclick="closeModal('modal-book')">✕</button>
+    </div>
+    <form id="book-form">
+      <input type="hidden" id="book-id">
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">ISBN *</label>
+          <input type="text" id="f-isbn" class="form-control" placeholder="978-…" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Copies *</label>
+          <input type="number" id="f-copies" class="form-control" value="1" min="1" required>
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Title *</label>
+        <input type="text" id="f-title" class="form-control" placeholder="Book title" required>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Author(s) *</label>
+        <input type="text" id="f-author" class="form-control" placeholder="Author name(s)" required>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Publisher</label>
+          <input type="text" id="f-publisher" class="form-control" placeholder="Publisher">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Year</label>
+          <input type="number" id="f-year" class="form-control" placeholder="2023" min="1800" max="2099">
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Genre</label>
+          <input type="text" id="f-genre" class="form-control" placeholder="e.g. Science Fiction">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Shelf Location</label>
+          <input type="text" id="f-shelf" class="form-control" placeholder="e.g. A-12">
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Description</label>
+        <textarea id="f-desc" class="form-control" rows="2" placeholder="Short description…"></textarea>
+      </div>
+      <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:8px">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('modal-book')">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="book-submit-btn">Add Book</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script src="js/app.js"></script>
+<script src="js/sidebar.js"></script>
+<script>
+requireLogin();
+renderSidebar("books");
+
+let allBooks = [];
+
+async function loadBooks() {
+  const q        = document.getElementById("search-input").value;
+  const field    = document.getElementById("search-field").value;
+  const avail    = document.getElementById("avail-only").checked;
+
+  let path = `/books/?field=${field}&available=${avail}`;
+  if (q) path += `&q=${encodeURIComponent(q)}`;
+
+  document.getElementById("books-table").innerHTML = `<div class="spinner"></div>`;
+  try {
+    allBooks = await api(path);
+    renderTable();
+  } catch(e) { toast(e.message, "error"); }
+}
+
+function renderTable() {
+  buildTable("books-table",
+    [
+      { label: "ISBN",      key: "isbn" },
+      { label: "Title",     render: r => `<span class="td-title">${r.title}</span>` },
+      { label: "Author",    key: "author" },
+      { label: "Genre",     render: r => r.genre || "—" },
+      { label: "Year",      render: r => r.year || "—" },
+      { label: "Copies",    render: r => `${r.available_copies} / ${r.total_copies}` },
+      { label: "Shelf",     render: r => r.shelf_location || "—" },
+    ],
+    allBooks,
+    isAdmin() ? r => `
+      <button class="btn btn-secondary btn-sm" onclick="openEditModal(${r.id})">✏️</button>
+      <button class="btn btn-danger btn-sm" onclick="deleteBook(${r.id},'${r.title.replace(/'/g,"\\'")}')">🗑</button>
+    ` : null
+  );
+}
+
+// ── Add modal ──────────────────────────────────────────────
+
+function openAddModal() {
+  document.getElementById("book-form").reset();
+  document.getElementById("book-id").value = "";
+  document.getElementById("book-modal-title").textContent = "Add New Book";
+  document.getElementById("book-submit-btn").textContent = "Add Book";
+  document.getElementById("f-isbn").readOnly = false;
+  openModal("modal-book");
+}
+
+async function openEditModal(id) {
+  try {
+    const b = await api(`/books/${id}`);
+    document.getElementById("book-id").value      = b.id;
+    document.getElementById("f-isbn").value       = b.isbn;
+    document.getElementById("f-title").value      = b.title;
+    document.getElementById("f-author").value     = b.author;
+    document.getElementById("f-publisher").value  = b.publisher || "";
+    document.getElementById("f-year").value       = b.year || "";
+    document.getElementById("f-genre").value      = b.genre || "";
+    document.getElementById("f-shelf").value      = b.shelf_location || "";
+    document.getElementById("f-copies").value     = b.total_copies;
+    document.getElementById("f-desc").value       = b.description || "";
+    document.getElementById("book-modal-title").textContent = "Edit Book";
+    document.getElementById("book-submit-btn").textContent  = "Save Changes";
+    document.getElementById("f-isbn").readOnly = true;
+    openModal("modal-book");
+  } catch(e) { toast(e.message, "error"); }
+}
+
+document.getElementById("book-form").addEventListener("submit", async e => {
+  e.preventDefault();
+  const id = document.getElementById("book-id").value;
+  const body = {
+    isbn: document.getElementById("f-isbn").value,
+    title: document.getElementById("f-title").value,
+    author: document.getElementById("f-author").value,
+    publisher: document.getElementById("f-publisher").value,
+    year: document.getElementById("f-year").value || null,
+    genre: document.getElementById("f-genre").value,
+    shelf_location: document.getElementById("f-shelf").value,
+    total_copies: parseInt(document.getElementById("f-copies").value),
+    description: document.getElementById("f-desc").value,
+  };
+
+  try {
+    if (id) {
+      await api(`/books/${id}`, { method: "PUT", body });
+      toast("Book updated", "success");
+    } else {
+      await api("/books/", { method: "POST", body });
+      toast("Book added", "success");
+    }
+    closeModal("modal-book");
+    loadBooks();
+  } catch(e) { toast(e.message, "error"); }
+});
+
+async function deleteBook(id, title) {
+  if (!confirm(`Delete "${title}"?`)) return;
+  try {
+    await api(`/books/${id}`, { method: "DELETE" });
+    toast("Book deleted", "success");
+    loadBooks();
+  } catch(e) { toast(e.message, "error"); }
+}
+
+document.getElementById("search-input").addEventListener("keyup", e => { if (e.key === "Enter") loadBooks(); });
+loadBooks();
+</script>
+</body>
+</html>
